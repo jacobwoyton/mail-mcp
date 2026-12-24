@@ -2,11 +2,47 @@ import { randomBytes } from 'node:crypto';
 import { convert } from 'html-to-text';
 
 export const MAX_BODY_BYTES = 50_000;
+export const MAX_HTML_CHARS = 500_000;
 const TAG = 'untrusted_email_content';
 
-export function htmlToText(html: string): string {
+const MAX_OPEN_TAGS = 2_000;
+const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+
+/** Upper bound on nesting depth in one linear pass; the HTML parser itself takes quadratic time on deep nesting. */
+function isTooDeep(html: string): boolean {
+  const open = new Map<string, number>();
+  let total = 0;
+  for (const [, slash, rawName] of html.matchAll(/<(\/?)([a-z][^\s/>]*)/gi)) {
+    const name = rawName.toLowerCase();
+    if (VOID_TAGS.has(name)) continue;
+    const count = open.get(name) ?? 0;
+    if (!slash) {
+      open.set(name, count + 1);
+      if (++total > MAX_OPEN_TAGS) return true;
+    } else if (count > 0) {
+      open.set(name, count - 1);
+      total--;
+    }
+  }
+  return false;
+}
+
+/** Crude linear fallback: drops everything between "<" and ">". */
+function stripTags(html: string): string {
+  return html
+    .split('<')
+    .map((part, i) => (i === 0 ? part : part.slice(part.indexOf('>') + 1)))
+    .filter((part) => part.trim())
+    .join(' ');
+}
+
+export function htmlToText(input: string): string {
+  const html = input.slice(0, MAX_HTML_CHARS);
+  if (isTooDeep(html)) return stripTags(html);
   return convert(html, {
     wordwrap: false,
+    // Mail HTML is untrusted: bound the work one crafted message can cause.
+    limits: { maxDepth: 200, maxChildNodes: 20_000 },
     selectors: [
       { selector: 'img', format: 'skip' },
       { selector: 'a', options: { hideLinkHrefIfSameAsText: true } },

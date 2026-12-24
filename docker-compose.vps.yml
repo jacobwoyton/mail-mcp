@@ -1,0 +1,31 @@
+# App only: an existing reverse proxy on the external network terminates HTTPS and forwards to mail-mcp:3000.
+# No published port on purpose.
+name: mail-mcp
+services:
+  mail-mcp:
+    build: .
+    image: mail-mcp:local
+    container_name: mail-mcp
+    env_file: .env
+    volumes:
+      - app_data:/data
+    networks:
+      - proxy
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    pids_limit: 200
+    logging:
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  app_data:
+
+networks:
+  proxy:
+    name: n8n_default
+    external: true

@@ -18,19 +18,19 @@
     "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "better-sqlite3": "^12.11.1",
     "ejs": "^3.1.10",
     "express": "^5.2.1",
     "express-session": "^1.19.0",
     "fast-xml-parser": "^5.11.2",
-    "html-to-text": "^9.0.5",
+    "html-to-text": "^10.0.1",
     "imapflow": "^1.7.8",
     "ipaddr.js": "^2.5.0",
-    "mailparser": "^3.9.34",
-    "nodemailer": "^10.0.14",
+    "mailparser": "^3.15.9",
+    "nodemailer": "^11.1.0",
     "unpdf": "^1.8.1",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
@@ -50,5 +50,9 @@
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.71.0",
     "vitest": "^3.2.7"
+  },
+  "overrides": {
+    "domutils": "^4.1.2",
+    "htmlparser2": "^12.0.0"
   }
 }

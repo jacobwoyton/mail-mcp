@@ -1,9 +1,13 @@
+import type { MailServerSettings } from './types.js';
+
 export interface Config {
   publicUrl: URL;
   encryptionKey: Buffer;
   sessionSecret: string;
   allowedEmailDomains: string[];
   allowedImapHosts: string[];
+  /** When set, every account uses exactly this server (implicit TLS) and auto-discovery is never used. */
+  mailServer: MailServerSettings | null;
   allowPrivateHosts: boolean;
   defaultSendLimitPerHour: number;
   dataDir: string;
@@ -27,6 +31,26 @@ function positiveInt(name: string, value: string | undefined, fallback: number):
   const n = Number(value);
   if (!Number.isInteger(n) || n <= 0) throw new ConfigError(`${name} must be a positive integer`);
   return n;
+}
+
+function hostPort(name: string, value: string): { host: string; port: number } {
+  const match = /^([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?):(\d{1,5})$/i.exec(value.trim());
+  const port = Number(match?.[2]);
+  if (!match || port < 1 || port > 65535) throw new ConfigError(`${name} must look like mail.example.com:993`);
+  return { host: match[1].toLowerCase(), port };
+}
+
+function fixedMailServer(env: NodeJS.ProcessEnv): MailServerSettings | null {
+  if (!env.MAIL_IMAP_SERVER && !env.MAIL_SMTP_SERVER) return null;
+  if (!env.MAIL_IMAP_SERVER || !env.MAIL_SMTP_SERVER) {
+    throw new ConfigError('Set MAIL_IMAP_SERVER and MAIL_SMTP_SERVER together');
+  }
+  const imap = hostPort('MAIL_IMAP_SERVER', env.MAIL_IMAP_SERVER);
+  const smtp = hostPort('MAIL_SMTP_SERVER', env.MAIL_SMTP_SERVER);
+  return {
+    imapHost: imap.host, imapPort: imap.port, imapSecurity: 'tls',
+    smtpHost: smtp.host, smtpPort: smtp.port, smtpSecurity: 'tls', autoSavesSent: false,
+  };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -69,6 +93,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sessionSecret: env.SESSION_SECRET,
     allowedEmailDomains,
     allowedImapHosts,
+    mailServer: fixedMailServer(env),
     allowPrivateHosts: env.ALLOW_PRIVATE_HOSTS === 'true',
     defaultSendLimitPerHour: positiveInt('DEFAULT_SEND_LIMIT_PER_HOUR', env.DEFAULT_SEND_LIMIT_PER_HOUR, 20),
     dataDir: env.DATA_DIR || '/data',

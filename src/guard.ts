@@ -86,6 +86,14 @@ export interface PinnedAddresses {
   smtp?: string;
 }
 
+/** The stored password goes to the IMAP and the SMTP server, so with a fixed server both must match exactly. */
+function usesMailServer(fixed: MailServerSettings, s: MailServerSettings): boolean {
+  return (
+    s.imapHost.toLowerCase() === fixed.imapHost && s.imapPort === fixed.imapPort && s.imapSecurity === fixed.imapSecurity &&
+    s.smtpHost.toLowerCase() === fixed.smtpHost && s.smtpPort === fixed.smtpPort && s.smtpSecurity === fixed.smtpSecurity
+  );
+}
+
 export async function guardMailSettings(
   config: Config,
   email: string,
@@ -94,6 +102,9 @@ export async function guardMailSettings(
 ): Promise<PinnedAddresses> {
   if (!isAllowed(config, email, settings.imapHost)) {
     throw new GuardError('This mail server is not allowed on this instance. Ask the administrator.');
+  }
+  if (config.mailServer && !usesMailServer(config.mailServer, settings)) {
+    throw new GuardError('This instance only uses the mail server set by the administrator.');
   }
   if (config.allowPrivateHosts) return {};
   if (settings.imapSecurity === 'none' || settings.smtpSecurity === 'none') {
