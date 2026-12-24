@@ -83,6 +83,12 @@ docker compose exec app node -e "const db=require('better-sqlite3')('/data/imap-
 | Read and draft | + `set_flags`, `move_messages`, `create_draft` |
 | Full access | + `send_email`, `delete_messages` (moves to Trash, never permanent) |
 
+With several mailboxes, `list_accounts` shows them and every tool takes an `account` (email address). `search_messages` without `account` searches all of them; every other tool refuses to guess.
+
+## Several mailboxes
+
+Sign in with one mailbox, then add others under **Settings → More mailboxes** with their own password and permission level (default there: read only). All must pass the same allowlists. AI apps connected to the first account can use all of them. Removing a mailbox deletes its stored password, unless it also has AI connections of its own.
+
 ## Security model
 
 - **What is stored:** each user's email address, server settings, and mail password encrypted with AES-256-GCM using `ENCRYPTION_KEY`. OAuth codes and tokens are stored only as SHA-256 hashes.

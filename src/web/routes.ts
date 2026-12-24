@@ -5,7 +5,9 @@ import { deleteSessionsForUser } from '../auth/session.js';
 import { mcpUrl } from '../config.js';
 import { encryptSecret } from '../crypto.js';
 import { listActiveGrants, revokeUserGrant } from '../db/oauth.js';
-import { deleteUser, serverSettingsOf, setPermissionLevel, updateSmtpSettings, type User } from '../db/users.js';
+import {
+  deleteUser, findUserByEmail, mailboxesOf, normalizeEmail, serverSettingsOf, setOwner, setPermissionLevel, updateSmtpSettings, type User,
+} from '../db/users.js';
 import { GuardError } from '../guard.js';
 import { log } from '../log.js';
 import type { MailServerSettings, PermissionLevel, Security } from '../types.js';
@@ -15,6 +17,8 @@ import { requireUser, safeNext } from './middleware.js';
 
 type Body = Record<string, string | undefined>;
 const SECURITIES: Security[] = ['tls', 'starttls', 'none'];
+
+const MAX_MAILBOXES = 10;
 
 const isPort = (n: number) => Number.isInteger(n) && n > 0 && n < 65536;
 const isSecurity = (s: string | undefined): s is Security => SECURITIES.includes(s as Security);
@@ -66,6 +70,7 @@ function renderSettings(deps: AppDeps, req: Request, res: Response, error: strin
     connectorUrl: mcpUrl(deps.config).href,
     grants: listActiveGrants(deps.db, user.id, Date.now()),
     levels: LEVELS,
+    mailboxes: mailboxesOf(deps.db, user.id).filter((m) => m.id !== user.id),
     saved: typeof req.query.saved === 'string' ? req.query.saved : null,
     welcome: req.query.welcome === '1',
     error,
@@ -124,7 +129,11 @@ export function webRouter(deps: AppDeps): Router {
   router.post('/settings/permission', auth, verifyCsrf, (req, res) => {
     const level = (req.body as Body).level as PermissionLevel;
     if (!LEVELS.some((l) => l.value === level)) return renderSettings(deps, req, res, 'Choose a valid permission level.', 400);
-    setPermissionLevel(deps.db, (res.locals.user as User).id, level);
+    const user = res.locals.user as User;
+    const requested = (req.body as Body).mailbox_id;
+    const mailbox = requested === undefined ? user : mailboxesOf(deps.db, user.id).find((m) => String(m.id) === requested);
+    if (!mailbox) return renderSettings(deps, req, res, 'That mailbox is not connected.', 400);
+    setPermissionLevel(deps.db, mailbox.id, level);
     res.redirect('/settings?saved=permission');
   });
 
@@ -152,6 +161,50 @@ export function webRouter(deps: AppDeps): Router {
     res.redirect('/settings?saved=smtp');
   });
 
+  router.post('/settings/mailboxes/add', auth, verifyCsrf, async (req, res) => {
+    const owner = res.locals.user as User;
+    const body = req.body as Body;
+    const fail = (message: string) => renderSettings(deps, req, res, message, 400);
+    const email = normalizeEmail(body.email ?? '');
+    const level = body.level as PermissionLevel;
+    if (!LEVELS.some((l) => l.value === level)) return fail('Choose a valid permission level.');
+    if (owner.ownerId !== null) return fail('This mailbox was itself added to another account. Add mailboxes there.');
+    if (email === owner.email) return fail('This is the mailbox you are signed in with.');
+    const mine = mailboxesOf(deps.db, owner.id);
+    const alreadyMine = mine.some((m) => m.email === email);
+    if (!alreadyMine && mine.length >= MAX_MAILBOXES) return fail(`At most ${MAX_MAILBOXES} mailboxes per account.`);
+
+    // Same checks and rate limits as a sign-in: only someone who knows the mailbox password can add it.
+    const result = await login(loginDeps, { email, password: body.password ?? '', ip: req.ip ?? 'unknown' });
+    if (result.status !== 'ok') return fail(result.message);
+    await deps.pool.close(result.user.id).catch(() => undefined);
+    if (!alreadyMine) {
+      // Read again: another request may have linked it while the password was being checked.
+      const mailbox = findUserByEmail(deps.db, email)!;
+      const linkedElsewhere = mailbox.ownerId !== null && mailbox.ownerId !== owner.id;
+      if (linkedElsewhere || mailboxesOf(deps.db, mailbox.id).length > 1) {
+        return fail('This mailbox already belongs to another account here, or has mailboxes of its own.');
+      }
+      setOwner(deps.db, mailbox.id, owner.id);
+      setPermissionLevel(deps.db, mailbox.id, level);
+    }
+    res.redirect('/settings?saved=mailbox');
+  });
+
+  router.post('/settings/mailboxes/remove', auth, verifyCsrf, async (req, res) => {
+    const owner = res.locals.user as User;
+    const mailbox = mailboxesOf(deps.db, owner.id).find((m) => m.id !== owner.id && String(m.id) === (req.body as Body).mailbox_id);
+    if (!mailbox) return renderSettings(deps, req, res, 'That mailbox is not connected.', 400);
+    await deps.pool.close(mailbox.id);
+    if (listActiveGrants(deps.db, mailbox.id, Date.now()).length > 0) {
+      setOwner(deps.db, mailbox.id, null); // It also has AI connections of its own, so keep it as a separate account.
+    } else {
+      deleteUser(deps.db, mailbox.id);
+      deleteSessionsForUser(deps.db, mailbox.id);
+    }
+    res.redirect('/settings?saved=mailbox');
+  });
+
   router.post('/settings/revoke', auth, verifyCsrf, (req, res) => {
     const grantId = (req.body as Body).grant_id;
     if (grantId) revokeUserGrant(deps.db, (res.locals.user as User).id, grantId, Date.now());
@@ -160,9 +213,10 @@ export function webRouter(deps: AppDeps): Router {
 
   router.post('/settings/delete', auth, verifyCsrf, async (req, res, next) => {
     const user = res.locals.user as User;
-    await deps.pool.close(user.id);
-    deleteUser(deps.db, user.id);
-    deleteSessionsForUser(deps.db, user.id);
+    const mailboxes = mailboxesOf(deps.db, user.id);
+    await Promise.all(mailboxes.map((m) => deps.pool.close(m.id)));
+    deleteUser(deps.db, user.id); // Also deletes the mailboxes added to it.
+    mailboxes.forEach((m) => deleteSessionsForUser(deps.db, m.id));
     req.session.destroy((err) => (err ? next(err) : res.redirect('/login?deleted=1')));
   });
 

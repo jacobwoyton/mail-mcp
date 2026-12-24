@@ -29,6 +29,39 @@
   </form>
 </section>
 
+<% if (user.ownerId === null) { %>
+<section class="card">
+  <h2>More mailboxes</h2>
+  <p class="muted">Every AI app connected to your account can use these too, each with its own permission level. The more mailboxes you connect, the more a malicious email could try to get at.</p>
+  <% mailboxes.forEach(function (m) { %>
+    <p><strong><%= m.email %></strong><% if (m.needsReauth) { %> <span class="error">Password stopped working: add it again below.</span><% } %></p>
+    <form method="post" action="/settings/permission">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="mailbox_id" value="<%= m.id %>">
+      <select name="level" aria-label="Permission level for <%= m.email %>">
+        <% levels.forEach(function (l) { %><option value="<%= l.value %>" <%= m.permissionLevel === l.value ? 'selected' : '' %>><%= l.label %></option><% }) %>
+      </select>
+      <button type="submit">Save</button>
+    </form>
+    <form method="post" action="/settings/mailboxes/remove">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="mailbox_id" value="<%= m.id %>">
+      <button class="secondary">Remove</button>
+    </form>
+  <% }) %>
+  <form method="post" action="/settings/mailboxes/add">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label for="add_email">Add a mailbox</label>
+    <input id="add_email" name="email" type="email" autocomplete="off" placeholder="Email" required>
+    <label for="add_password">Its password</label>
+    <input id="add_password" name="password" type="password" autocomplete="new-password" required>
+    <label for="add_level">What can the AI do there?</label>
+    <select id="add_level" name="level">
+      <% levels.forEach(function (l) { %><option value="<%= l.value %>" <%= l.value === 'read' ? 'selected' : '' %>><%= l.label %></option><% }) %>
+    </select>
+    <button type="submit">Add mailbox</button>
+  </form>
+</section>
+<% } %>
+
 <section class="card">
   <h2>Connected apps</h2>
   <% if (grants.length === 0) { %><p class="muted">No AI apps connected yet.</p><% } else { %>
@@ -65,7 +98,7 @@
 
 <section class="card">
   <h2>Delete account</h2>
-  <p class="muted">Removes your stored credentials and disconnects every AI app. Your mailbox is not touched.</p>
+  <p class="muted">Removes your stored credentials, including those of added mailboxes, and disconnects every AI app. Your mailbox is not touched.</p>
   <form method="post" action="/settings/delete" onsubmit="return confirm('Delete your account and stored credentials?')">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <button class="danger">Delete my account</button>

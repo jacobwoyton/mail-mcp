@@ -1,6 +1,6 @@
 import { Router, type Response } from 'express';
 import type { AppDeps } from '../app.js';
-import type { User } from '../db/users.js';
+import { mailboxesOf, type User } from '../db/users.js';
 import { csrfToken, verifyCsrf } from './csrf.js';
 import { levelLabel } from './levels.js';
 import { requireUser } from './middleware.js';
@@ -30,6 +30,9 @@ export function consentRouter(deps: AppDeps): Router {
       redirectHost: new URL(described.pending.redirectUri).host,
       user,
       level: levelLabel(user.permissionLevel),
+      others: mailboxesOf(deps.db, user.id)
+        .filter((m) => m.id !== user.id)
+        .map((m) => ({ email: m.email, level: levelLabel(m.permissionLevel) })),
     });
   });
 

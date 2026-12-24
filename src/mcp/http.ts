@@ -4,7 +4,8 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import express, { Router } from 'express';
 import type { AppDeps } from '../app.js';
 import { mcpUrl } from '../config.js';
-import { findUserById } from '../db/users.js';
+import { findUserById, mailboxesOf } from '../db/users.js';
+import { highestLevel } from './levels.js';
 import { buildMcpServer } from './server.js';
 
 export function mcpRouter(deps: AppDeps): Router {
@@ -23,7 +24,8 @@ export function mcpRouter(deps: AppDeps): Router {
     }
     const server = buildMcpServer(
       { db: deps.db, config: deps.config, pool: deps.pool, smtpFactory: deps.smtpFactory, mailGuard: deps.mailGuard, userId },
-      user.permissionLevel,
+      // Offers what at least one mailbox allows; every call re-checks the level of the mailbox it uses.
+      highestLevel(mailboxesOf(deps.db, user.id).map((m) => m.permissionLevel)),
     );
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {

@@ -82,4 +82,9 @@ export const migrations: string[] = [
   ALTER TABLE users ADD COLUMN settings_source TEXT NOT NULL DEFAULT 'legacy'
     CHECK (settings_source IN ('discovered','manual','legacy'));
   `,
+  // A mailbox added to another account: that account's AI connections may use it. NULL = signs in on its own only.
+  `
+  ALTER TABLE users ADD COLUMN owner_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
+  CREATE INDEX users_owner ON users(owner_id);
+  `,
 ];

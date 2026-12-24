@@ -3,6 +3,8 @@ import type { MailServerSettings, PermissionLevel, Security, SettingsSource } fr
 
 export interface User {
   id: number;
+  /** The account this mailbox was added to, or null. */
+  ownerId: number | null;
   email: string;
   imapHost: string;
   imapPort: number;
@@ -39,6 +41,7 @@ export interface SmtpSettings {
 
 interface UserRow {
   id: number;
+  owner_id: number | null;
   email: string;
   imap_host: string;
   imap_port: number;
@@ -61,6 +64,7 @@ interface UserRow {
 function toUser(r: UserRow): User {
   return {
     id: r.id,
+    ownerId: r.owner_id,
     email: r.email,
     imapHost: r.imap_host,
     imapPort: r.imap_port,
@@ -145,6 +149,18 @@ export function setSettingsSource(db: Db, id: number, source: SettingsSource): v
 
 export function setNeedsReauth(db: Db, id: number, value: boolean): void {
   db.prepare('UPDATE users SET needs_reauth = ? WHERE id = ?').run(value ? 1 : 0, id);
+}
+
+/** The account's own mailbox first, then the mailboxes added to it. */
+export function mailboxesOf(db: Db, userId: number): User[] {
+  const rows = db
+    .prepare('SELECT * FROM users WHERE id = @userId OR owner_id = @userId ORDER BY id = @userId DESC, email')
+    .all({ userId }) as UserRow[];
+  return rows.map(toUser);
+}
+
+export function setOwner(db: Db, id: number, ownerId: number | null): void {
+  db.prepare('UPDATE users SET owner_id = ? WHERE id = ?').run(ownerId, id);
 }
 
 export function deleteUser(db: Db, id: number): void {

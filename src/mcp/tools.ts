@@ -4,7 +4,7 @@ import type { ImapFlow } from 'imapflow';
 import { z } from 'zod';
 import { signInUrl, type Config } from '../config.js';
 import type { Db } from '../db/index.js';
-import { findUserById, type User } from '../db/users.js';
+import { mailboxesOf, normalizeEmail, type User } from '../db/users.js';
 import type { PinnedAddresses } from '../guard.js';
 import { log } from '../log.js';
 import { MailError, toMailError } from '../mail/errors.js';
@@ -43,7 +43,10 @@ const uid = z.number().int().positive().describe('Message uid from search_messag
 const uids = z.array(z.number().int().positive()).min(1).max(100).describe('Up to 100 message uids from the same folder');
 const addresses = z.array(z.string().email()).max(50);
 
+const account = z.string().optional().describe('Email address of the mailbox to use, from list_accounts. Required when several mailboxes are connected');
+
 const searchShape = {
+  account: account.describe('Email address of the mailbox to search. Leave out to search all connected mailboxes'),
   folder: folder.optional().describe('Folder to search (default INBOX)'),
   from: z.string().optional(),
   to: z.string().optional(),
@@ -56,17 +59,19 @@ const searchShape = {
   limit: z.number().int().min(1).max(100).optional().describe('Default 20'),
   cursor: z.string().optional().describe('next_cursor from a previous call'),
 };
-const messageShape = { folder, uid };
-const attachmentShape = { folder, uid, part_id: z.string().min(1).describe('partId from get_message attachments') };
+const messageShape = { account, folder, uid };
+const attachmentShape = { account, folder, uid, part_id: z.string().min(1).describe('partId from get_message attachments') };
 const flagsShape = {
+  account,
   folder,
   uids,
   add: z.array(z.enum(['seen', 'flagged'])).default([]),
   remove: z.array(z.enum(['seen', 'flagged'])).default([]),
 };
-const moveShape = { folder, uids, destination: z.string().min(1).describe('Folder path, or a role: archive, inbox, junk') };
-const deleteShape = { folder, uids };
+const moveShape = { account, folder, uids, destination: z.string().min(1).describe('Folder path, or a role: archive, inbox, junk') };
+const deleteShape = { account, folder, uids };
 const composeShape = {
+  account: account.describe('Email address of the mailbox to write from. Required when several mailboxes are connected'),
   to: addresses.describe('Recipient email addresses'),
   cc: addresses.optional(),
   bcc: addresses.optional(),
@@ -120,41 +125,91 @@ export function registerTools(server: McpServer, ctx: ToolContext, level: Permis
     }
   }
 
-  function guarded<A>(name: string, required: PermissionLevel, untrusted: boolean, fn: (user: User, args: A) => Promise<unknown>) {
-    return async (args: A): Promise<CallToolResult> => {
-      const user = findUserById(ctx.db, ctx.userId);
-      if (!user) return errorResult('AUTH_FAILED', 'This account no longer exists.');
-      if (!allows(user.permissionLevel, required)) {
-        return errorResult(
-          'PERMISSION_DENIED',
-          `${name} needs the "${required}" permission level; the current level is "${user.permissionLevel}". The user can change it at ${settingsUrl}.`,
-        );
-      }
-      try {
-        const output = JSON.stringify(await fn(user, args), null, 2);
-        return { content: [{ type: 'text', text: untrusted ? wrapUntrusted(output) : output }] };
-      } catch (err) {
-        const mailError = toMailError(err);
-        if (mailError) return errorResult(mailError.code, mailError.message);
-        log('error', 'tool failed', { tool: name, error: err instanceof Error ? err.message : String(err) });
-        return errorResult('INTERNAL', 'Unexpected server error.');
-      }
-    };
+  /** Picks the mailbox a call is for. Never guesses between several, so nothing is sent or moved from the wrong one. */
+  function pickMailbox(requested: string | undefined): User {
+    const mailboxes = mailboxesOf(ctx.db, ctx.userId);
+    if (mailboxes.length === 0) throw new MailError('AUTH_FAILED', 'This account no longer exists.');
+    const available = mailboxes.map((m) => m.email).join(', ');
+    if (requested !== undefined) {
+      const email = normalizeEmail(requested);
+      const match = mailboxes.find((m) => m.email === email);
+      if (!match) throw new MailError('INVALID_INPUT', `That mailbox is not connected. Available accounts: ${available}.`);
+      return match;
+    }
+    if (mailboxes.length > 1) throw new MailError('INVALID_INPUT', `Several mailboxes are connected. Set account to one of: ${available}.`);
+    return mailboxes[0];
+  }
+
+  function toErrorText(name: string, err: unknown): { code: string; message: string } {
+    const mailError = toMailError(err);
+    if (mailError) return { code: mailError.code, message: mailError.message };
+    log('error', 'tool failed', { tool: name, error: err instanceof Error ? err.message : String(err) });
+    return { code: 'INTERNAL', message: 'Unexpected server error.' };
+  }
+
+  async function respond(name: string, untrusted: boolean, fn: () => Promise<unknown>): Promise<CallToolResult> {
+    try {
+      const output = JSON.stringify(await fn(), null, 2);
+      return { content: [{ type: 'text', text: untrusted ? wrapUntrusted(output) : output }] };
+    } catch (err) {
+      const { code, message } = toErrorText(name, err);
+      return errorResult(code, message);
+    }
+  }
+
+  function guarded<A extends { account?: string }>(
+    name: string,
+    required: PermissionLevel,
+    untrusted: boolean,
+    fn: (user: User, args: A) => Promise<unknown>,
+  ) {
+    return (args: A): Promise<CallToolResult> =>
+      respond(name, untrusted, async () => {
+        const user = pickMailbox(args.account);
+        if (!allows(user.permissionLevel, required)) {
+          throw new MailError(
+            'PERMISSION_DENIED',
+            `${name} needs the "${required}" permission level; the current level of ${user.email} is "${user.permissionLevel}". The user can change it at ${settingsUrl}.`,
+          );
+        }
+        return fn(user, args);
+      });
+  }
+
+  async function searchOne(user: User, a: Args<typeof searchShape>) {
+    const r = await imap(user, (c) => searchMessages(c, a));
+    return { account: user.email, folder: r.folder, messages: r.messages, next_cursor: r.nextCursor };
+  }
+
+  async function search(a: Args<typeof searchShape>): Promise<unknown> {
+    const mailboxes = mailboxesOf(ctx.db, ctx.userId);
+    if (a.account !== undefined || mailboxes.length < 2) return searchOne(pickMailbox(a.account), a);
+    if (a.cursor !== undefined) throw new MailError('INVALID_INPUT', 'cursor belongs to one mailbox: pass its account as well.');
+    // One unreachable mailbox must not hide the results of the others.
+    const accounts = await Promise.all(
+      mailboxes.map((m) => searchOne(m, a).catch((err: unknown) => ({ account: m.email, error: toErrorText('search_messages', err) }))),
+    );
+    return { accounts };
   }
 
   if (allows(level, 'read')) {
     server.registerTool(
+      'list_accounts',
+      { title: 'List mailboxes', description: 'List the connected mailboxes with their permission level. Pass an email address from here as "account" to the other tools.', inputSchema: {}, annotations: READ },
+      () =>
+        respond('list_accounts', false, async () =>
+          mailboxesOf(ctx.db, ctx.userId).map((m) => ({ account: m.email, permission: m.permissionLevel, needs_sign_in: m.needsReauth })),
+        ),
+    );
+    server.registerTool(
       'list_folders',
-      { title: 'List folders', description: 'List mailbox folders with their role (inbox, sent, drafts, trash, archive, junk) and total/unread counts.', inputSchema: {}, annotations: READ },
-      guarded<Record<string, never>>('list_folders', 'read', false, (user) => imap(user, (c) => listFolders(c))),
+      { title: 'List folders', description: 'List mailbox folders with their role (inbox, sent, drafts, trash, archive, junk) and total/unread counts.', inputSchema: { account }, annotations: READ },
+      guarded<{ account?: string }>('list_folders', 'read', false, (user) => imap(user, (c) => listFolders(c))),
     );
     server.registerTool(
       'search_messages',
-      { title: 'Search messages', description: `Search one folder (default INBOX), newest first. Returns uid, sender, subject, date, flags and a short snippet. Use next_cursor to page.${UNTRUSTED_NOTE}`, inputSchema: searchShape, annotations: READ },
-      guarded<Args<typeof searchShape>>('search_messages', 'read', true, async (user, a) => {
-        const r = await imap(user, (c) => searchMessages(c, a));
-        return { folder: r.folder, messages: r.messages, next_cursor: r.nextCursor };
-      }),
+      { title: 'Search messages', description: `Search one folder (default INBOX), newest first. With several mailboxes and no account, searches each of them and returns one result per account; pass account to page further. Returns uid, sender, subject, date, flags and a short snippet. Use next_cursor to page.${UNTRUSTED_NOTE}`, inputSchema: searchShape, annotations: READ },
+      (a: Args<typeof searchShape>) => respond('search_messages', true, () => search(a)),
     );
     server.registerTool(
       'get_message',

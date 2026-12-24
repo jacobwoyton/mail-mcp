@@ -4,6 +4,10 @@
   <p><strong><%= clientName %></strong> wants to access <strong><%= user.email %></strong>.</p>
   <p>After approval you'll be sent to <strong><%= redirectHost %></strong>.</p>
   <p>Current permission level: <strong><%= level %></strong>. You can change it any time in <a href="/settings">settings</a>, and revoke this app there too.</p>
+  <% if (others.length) { %>
+    <p>It can also use the mailboxes you added:</p>
+    <ul><% others.forEach(function (m) { %><li><strong><%= m.email %></strong>: <%= m.level %></li><% }) %></ul>
+  <% } %>
   <form method="post" action="/consent">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <input type="hidden" name="req" value="<%= reqId %>">
