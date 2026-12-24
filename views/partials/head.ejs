@@ -5,25 +5,81 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= title %> · IMAP Connector</title>
 <style>
-  :root { color-scheme: light dark; --fg:#1d1d1f; --bg:#f6f6f7; --card:#fff; --muted:#5f6368; --accent:#2b59c3; --danger:#b42318; --ok:#1a7f37; --border:#dcdcde; }
-  @media (prefers-color-scheme: dark) { :root { --fg:#ececec; --bg:#141414; --card:#1e1e1e; --muted:#a8a8a8; --accent:#7aa2ff; --danger:#ff7b72; --ok:#56d364; --border:#333; } }
-  body { font: 16px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; color: var(--fg); background: var(--bg); margin: 0; padding: 16px; }
-  main { max-width: 640px; margin: 0 auto; }
-  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin: 16px 0; }
-  label { display: block; margin: 12px 0 4px; font-weight: 600; }
-  input, select { width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); }
-  input[type=radio], input[type=checkbox] { width: auto; margin-right: 8px; }
-  .option { display: flex; align-items: flex-start; gap: 4px; margin: 10px 0; font-weight: normal; }
-  button { font: inherit; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; margin-top: 12px; }
-  button.secondary { background: transparent; color: var(--accent); }
-  button.danger { background: var(--danger); border-color: var(--danger); }
-  .error { color: var(--danger); } .ok { color: var(--ok); } .muted { color: var(--muted); font-size: 14px; }
-  .banner { border-left: 4px solid var(--danger); padding: 8px 12px; background: var(--card); }
-  code { word-break: break-all; background: var(--bg); padding: 2px 6px; border-radius: 4px; }
-  ul.grants { list-style: none; padding: 0; } ul.grants li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid var(--border); padding: 8px 0; }
+  :root {
+    color-scheme: light dark;
+    --bg:#dfe6ee; --paper:#fbfcfd; --field:#fff; --ink:#14233b; --muted:#546379; --line:#c5cfdb;
+    --blue:#1f4fa3; --red:#c8323a; --on-blue:#fff; --ok:#17693a; --danger:#b3262e; --tint:#eaf0f9;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) { :root {
+    --bg:#0d1524; --paper:#16213a; --field:#0f1930; --ink:#e8eef8; --muted:#9fb0c8; --line:#2f3f5e;
+    --blue:#8db4ff; --red:#ff8087; --on-blue:#0d1524; --ok:#7bd69b; --danger:#ff8f95; --tint:#1d2c4d;
+  } }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); margin: 0; padding: 40px 16px 64px; }
+  main { max-width: 620px; margin: 0 auto; }
+  main.narrow { max-width: 460px; }
+  h1 { font-size: 30px; line-height: 1.15; letter-spacing: -.02em; font-weight: 750; margin: 0 0 10px; text-wrap: balance; }
+  h2 { font-size: 19px; letter-spacing: -.01em; margin: 0 0 6px; }
+  p { margin: 0 0 12px; }
+  a { color: var(--blue); text-underline-offset: 3px; }
+  form { margin: 0; }
+
+  /* Airmail envelope: striped edge around a sheet of paper. */
+  .envelope { padding: 9px; border-radius: 14px; box-shadow: 0 18px 40px -22px rgb(10 25 55 / .55);
+    background: repeating-linear-gradient(-45deg, var(--red) 0 14px, var(--paper) 14px 26px, var(--blue) 26px 40px, var(--paper) 40px 52px); }
+  .envelope > .sheet { background: var(--paper); border-radius: 7px; padding: 28px; }
+  .lead { display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: start; margin-bottom: 8px; }
+  .stamp { width: 62px; height: 74px; color: var(--blue); transform: rotate(4deg); flex: none; }
+
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 24px; margin: 16px 0; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .address { font-family: var(--mono); font-size: 15px; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .error { color: var(--danger); } .ok { color: var(--ok); }
+  p.error, p.ok, .banner { background: var(--tint); border-radius: 8px; padding: 10px 14px; margin: 14px 0; font-weight: 550; }
+  .banner { color: var(--danger); }
+
+  label { display: block; margin: 16px 0 6px; font-weight: 600; font-size: 14px; }
+  input, select { width: 100%; min-height: 46px; padding: 10px 12px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--ink); }
+  input[type=email] { font-family: var(--mono); font-size: 15px; }
+  input[type=radio], input[type=checkbox] { width: 18px; height: 18px; min-height: 0; margin: 3px 0 0; accent-color: var(--blue); flex: none; }
+  :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
   .row { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; }
-  @media (max-width: 480px) { .row { grid-template-columns: 1fr; } }
+
+  button { font: inherit; font-weight: 650; min-height: 46px; padding: 10px 20px; border-radius: 8px; border: 1px solid var(--blue); background: var(--blue); color: var(--on-blue); cursor: pointer; white-space: nowrap; }
+  button:hover { filter: brightness(1.1); }
+  button.secondary { background: transparent; color: var(--ink); border-color: var(--line); }
+  button.secondary:hover { background: var(--tint); filter: none; }
+  button.danger { background: transparent; border-color: var(--danger); color: var(--danger); }
+  .submit { margin-top: 20px; } .submit.wide, .submit.wide button { width: 100%; }
+  .actions { display: flex; gap: 10px; margin-top: 20px; } .actions button { flex: 1; }
+
+  .option { display: flex; align-items: flex-start; gap: 12px; margin: 8px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; font-weight: normal; font-size: 16px; cursor: pointer; }
+  .option:has(:checked) { border-color: var(--blue); background: var(--tint); }
+  .url { font-family: var(--mono); font-size: 15px; display: block; padding: 12px 14px; border-radius: 8px; background: var(--tint); overflow-wrap: anywhere; user-select: all; }
+  .list { list-style: none; margin: 12px 0 0; padding: 0; }
+  .list > li { border-top: 1px solid var(--line); padding: 14px 0; }
+  .split { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .inline { display: flex; gap: 8px; margin-top: 10px; } .inline form { display: flex; gap: 8px; } .inline form:first-child { flex: 1; } .inline select { min-width: 0; }
+  details { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 4px; }
+  .card > details:only-child { border: 0; margin: 0; padding: 0; }
+  .card > :last-child, .sheet > :last-child, details > :last-child { margin-bottom: 0; }
+  .list > li:last-child { padding-bottom: 0; }
+  .card > details:only-child > summary { padding: 0; } .card > details:only-child[open] > summary { padding-bottom: 12px; }
+  .sheet > details:last-child { padding-bottom: 0; } .sheet > details:last-child:not([open]) > summary { padding-bottom: 0; }
+  summary { cursor: pointer; font-weight: 650; padding: 10px 0; }
+
+  /* Consent: who writes to whom. */
+  .route { margin: 20px 0; padding: 0; } .route div { display: grid; grid-template-columns: 64px 1fr; gap: 2px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .route dt { color: var(--muted); font-size: 14px; padding-top: 2px; } .route dd { margin: 0; overflow-wrap: anywhere; } .route dd + dd { grid-column: 2; }
+
+  @media (max-width: 520px) {
+    body { padding: 16px 12px 40px; } h1 { font-size: 26px; }
+    .envelope > .sheet { padding: 20px; } .card { padding: 18px; }
+    .stamp { width: 48px; height: 58px; }
+    .row { grid-template-columns: 1fr; } .inline { flex-wrap: wrap; } .inline form:first-child { flex-basis: 100%; }
+  }
 </style>
 </head>
-<body><main>
+<body><main class="<%= locals.narrow ? 'narrow' : '' %>">

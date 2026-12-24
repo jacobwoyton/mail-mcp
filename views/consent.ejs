@@ -1,18 +1,24 @@
-<%- include('partials/head', { title }) %>
-<h1>Allow <%= clientName %> to use your mailbox?</h1>
-<div class="card">
-  <p><strong><%= clientName %></strong> wants to access <strong><%= user.email %></strong>.</p>
-  <p>After approval you'll be sent to <strong><%= redirectHost %></strong>.</p>
-  <p>Current permission level: <strong><%= level %></strong>. You can change it any time in <a href="/settings">settings</a>, and revoke this app there too.</p>
-  <% if (others.length) { %>
-    <p>It can also use the mailboxes you added:</p>
-    <ul><% others.forEach(function (m) { %><li><strong><%= m.email %></strong>: <%= m.level %></li><% }) %></ul>
-  <% } %>
+<%- include('partials/head', { title, narrow: true }) %>
+<div class="envelope"><div class="sheet">
+  <div class="lead">
+    <h1>Allow <%= clientName %> to use your mailbox?</h1>
+    <%- include('partials/stamp') %>
+  </div>
+  <dl class="route">
+    <div><dt>App</dt><dd><strong><%= clientName %></strong></dd><dd class="muted">After approval you'll be sent to <strong><%= redirectHost %></strong>.</dd></div>
+    <div><dt>Mailbox</dt><dd class="address"><%= user.email %></dd><dd class="muted"><%= level.replace(' (recommended)', '') %></dd></div>
+    <% others.forEach(function (m) { %>
+      <div><dt>Also</dt><dd class="address"><%= m.email %></dd><dd class="muted"><%= m.level.replace(' (recommended)', '') %></dd></div>
+    <% }) %>
+  </dl>
+  <p class="muted">You can change what the app may do, or disconnect it, any time in <a href="/settings">settings</a>.</p>
   <form method="post" action="/consent">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <input type="hidden" name="req" value="<%= reqId %>">
-    <button type="submit" name="decision" value="approve">Approve</button>
-    <button type="submit" name="decision" value="deny" class="secondary">Deny</button>
+    <div class="actions">
+      <button type="submit" name="decision" value="deny" class="secondary">Deny</button>
+      <button type="submit" name="decision" value="approve">Approve</button>
+    </div>
   </form>
-</div>
+</div></div>
 <%- include('partials/foot') %>

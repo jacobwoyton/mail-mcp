@@ -1,5 +1,7 @@
-<%- include('partials/head', { title }) %>
-<h1><%= title %></h1>
-<p><%= message %></p>
-<p><a href="/">Back to start</a></p>
+<%- include('partials/head', { title, narrow: true }) %>
+<div class="envelope"><div class="sheet">
+  <h1><%= title %></h1>
+  <p><%= message %></p>
+  <p><a href="/">Back to the start page</a></p>
+</div></div>
 <%- include('partials/foot') %>

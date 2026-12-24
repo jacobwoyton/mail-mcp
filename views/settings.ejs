@@ -1,31 +1,37 @@
 <%- include('partials/head', { title }) %>
-<header>
-  <h1>Settings</h1>
-  <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="secondary">Sign out</button></form>
-</header>
-<p class="muted">Signed in as <strong><%= user.email %></strong></p>
+<div class="envelope"><div class="sheet">
+  <div class="topbar">
+    <div>
+      <h1>Settings</h1>
+      <p class="address" style="margin:0"><%= user.email %></p>
+    </div>
+    <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="secondary">Sign out</button></form>
+  </div>
 <% if (user.needsReauth) { %><p class="banner" role="alert">Your mail password stopped working. <a href="/login">Sign in again</a> with your current password or app password.</p><% } %>
 <% if (welcome) { %><p class="ok">Your account is ready. Connect it to Claude or ChatGPT below.</p><% } %>
 <% if (saved) { %><p class="ok">Saved.</p><% } %>
 <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
 
-<section class="card">
-  <h2>Connect an AI</h2>
-  <p>Connector URL: <code><%= connectorUrl %></code></p>
-  <p><strong>Claude:</strong> Settings → Connectors → Add custom connector → paste the URL → Connect.</p>
-  <p><strong>ChatGPT:</strong> Settings → Connectors (enable developer mode if needed) → Create → paste the URL → choose OAuth.</p>
-  <p class="muted">You will be asked to approve access on this server.</p>
-</section>
+  <h2 style="margin-top:24px">Connect an AI</h2>
+  <p class="muted">Add this address as a custom connector, then approve access here.</p>
+  <code class="url"><%= connectorUrl %></code>
+  <details>
+    <summary>Where do I enter it?</summary>
+    <p><strong>Claude:</strong> Settings → Connectors → Add custom connector → paste the URL → Connect.</p>
+    <p><strong>ChatGPT:</strong> Settings → Connectors (enable developer mode if needed) → Create → paste the URL → choose OAuth.</p>
+  </details>
+</div></div>
 
 <section class="card">
   <h2>What can the AI do?</h2>
+  <p class="muted">Applies to <span class="address"><%= user.email %></span>.</p>
   <form method="post" action="/settings/permission">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <% levels.forEach(function (l) { %>
       <label class="option"><input type="radio" name="level" value="<%= l.value %>" <%= user.permissionLevel === l.value ? 'checked' : '' %>>
         <span><strong><%= l.label %></strong><br><span class="muted"><%= l.description %></span></span></label>
     <% }) %>
-    <button type="submit">Save</button>
+    <div class="submit"><button type="submit">Save</button></div>
   </form>
 </section>
 
@@ -33,41 +39,53 @@
 <section class="card">
   <h2>More mailboxes</h2>
   <p class="muted">Every AI app connected to your account can use these too, each with its own permission level. The more mailboxes you connect, the more a malicious email could try to get at.</p>
-  <% mailboxes.forEach(function (m) { %>
-    <p><strong><%= m.email %></strong><% if (m.needsReauth) { %> <span class="error">Password stopped working: add it again below.</span><% } %></p>
-    <form method="post" action="/settings/permission">
-      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="mailbox_id" value="<%= m.id %>">
-      <select name="level" aria-label="Permission level for <%= m.email %>">
-        <% levels.forEach(function (l) { %><option value="<%= l.value %>" <%= m.permissionLevel === l.value ? 'selected' : '' %>><%= l.label %></option><% }) %>
-      </select>
-      <button type="submit">Save</button>
-    </form>
-    <form method="post" action="/settings/mailboxes/remove">
-      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="mailbox_id" value="<%= m.id %>">
-      <button class="secondary">Remove</button>
-    </form>
-  <% }) %>
+  <% if (mailboxes.length) { %>
+  <ul class="list">
+    <% mailboxes.forEach(function (m) { %>
+    <li>
+      <span class="address"><%= m.email %></span>
+      <% if (m.needsReauth) { %><p class="banner" role="alert">Password stopped working. Add this mailbox again below.</p><% } %>
+      <div class="inline">
+        <form method="post" action="/settings/permission">
+          <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="mailbox_id" value="<%= m.id %>">
+          <select name="level" aria-label="Permission level for <%= m.email %>">
+            <% levels.forEach(function (l) { %><option value="<%= l.value %>" <%= m.permissionLevel === l.value ? 'selected' : '' %>><%= l.label.replace(' (recommended)', '') %></option><% }) %>
+          </select>
+          <button type="submit" class="secondary">Save</button>
+        </form>
+        <form method="post" action="/settings/mailboxes/remove">
+          <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="mailbox_id" value="<%= m.id %>">
+          <button class="secondary">Remove</button>
+        </form>
+      </div>
+    </li>
+    <% }) %>
+  </ul>
+  <% } %>
+  <details <%= mailboxes.some(function (m) { return m.needsReauth; }) ? 'open' : '' %>>
+  <summary>Add a mailbox</summary>
   <form method="post" action="/settings/mailboxes/add">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <label for="add_email">Add a mailbox</label>
-    <input id="add_email" name="email" type="email" autocomplete="off" placeholder="Email" required>
-    <label for="add_password">Its password</label>
+    <label for="add_email">Email</label>
+    <input id="add_email" name="email" type="email" autocomplete="off" required>
+    <label for="add_password">Password of this mailbox</label>
     <input id="add_password" name="password" type="password" autocomplete="new-password" required>
     <label for="add_level">What can the AI do there?</label>
     <select id="add_level" name="level">
-      <% levels.forEach(function (l) { %><option value="<%= l.value %>" <%= l.value === 'read' ? 'selected' : '' %>><%= l.label %></option><% }) %>
+      <% levels.forEach(function (l) { %><option value="<%= l.value %>" <%= l.value === 'read' ? 'selected' : '' %>><%= l.label.replace(' (recommended)', '') %></option><% }) %>
     </select>
-    <button type="submit">Add mailbox</button>
+    <div class="submit"><button type="submit">Add mailbox</button></div>
   </form>
+  </details>
 </section>
 <% } %>
 
 <section class="card">
   <h2>Connected apps</h2>
   <% if (grants.length === 0) { %><p class="muted">No AI apps connected yet.</p><% } else { %>
-    <ul class="grants">
+    <ul class="list">
       <% grants.forEach(function (g) { %>
-        <li><span><strong><%= g.clientName || 'Unnamed app' %></strong><br><span class="muted">Connected <%= new Date(g.connectedAt).toISOString().slice(0, 10) %><%= g.lastUsedAt ? ' · last used ' + new Date(g.lastUsedAt).toISOString().slice(0, 10) : '' %></span></span>
+        <li class="split"><span><strong><%= g.clientName || 'Unnamed app' %></strong><br><span class="muted">Connected <%= new Date(g.connectedAt).toISOString().slice(0, 10) %><%= g.lastUsedAt ? ' · last used ' + new Date(g.lastUsedAt).toISOString().slice(0, 10) : '' %></span></span>
           <form method="post" action="/settings/revoke"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="grant_id" value="<%= g.grantId %>"><button class="secondary">Revoke</button></form></li>
       <% }) %>
     </ul>
@@ -75,7 +93,8 @@
 </section>
 
 <section class="card">
-  <h2>Sending (SMTP)</h2>
+  <details>
+  <summary>Sending (SMTP)</summary>
   <p class="muted">IMAP: <%= user.imapHost %>:<%= user.imapPort %> (<%= user.imapSecurity %>)</p>
   <form method="post" action="/settings/smtp">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -92,16 +111,19 @@
     <label for="smtp_password">SMTP password (leave empty to keep the current one)</label>
     <input id="smtp_password" name="smtp_password" type="password" autocomplete="new-password">
     <label class="option"><input type="checkbox" name="use_imap_password" <%= user.smtpPasswordEnc ? '' : 'checked' %>> Use my mail (IMAP) password for SMTP</label>
-    <button type="submit">Save SMTP settings</button>
+    <div class="submit"><button type="submit">Save SMTP settings</button></div>
   </form>
+  </details>
 </section>
 
 <section class="card">
-  <h2>Delete account</h2>
+  <details>
+  <summary>Delete account</summary>
   <p class="muted">Removes your stored credentials, including those of added mailboxes, and disconnects every AI app. Your mailbox is not touched.</p>
   <form method="post" action="/settings/delete" onsubmit="return confirm('Delete your account and stored credentials?')">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <button class="danger">Delete my account</button>
   </form>
+  </details>
 </section>
 <%- include('partials/foot') %>

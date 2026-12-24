@@ -1,9 +1,15 @@
-<%- include('partials/head', { title }) %>
-<h1>Connect your mailbox to AI</h1>
-<p class="muted">Sign in with your email address and mail password. Your first sign-in creates your account on this server.</p>
-<% if (deleted) { %><p class="ok">Your account and stored credentials were deleted.</p><% } %>
-<% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
-<form method="post" action="/login" class="card">
+<%- include('partials/head', { title, narrow: true }) %>
+<div class="envelope"><div class="sheet">
+  <div class="lead">
+    <div>
+      <h1>Connect your mailbox to AI</h1>
+      <p class="muted">Sign in with your email address and mail password. Your first sign-in creates your account on this server.</p>
+    </div>
+    <%- include('partials/stamp') %>
+  </div>
+  <% if (deleted) { %><p class="ok">Your account and stored credentials were deleted.</p><% } %>
+  <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+  <form method="post" action="/login">
   <input type="hidden" name="_csrf" value="<%= csrf %>">
   <input type="hidden" name="next" value="<%= next %>">
   <label for="email">Email</label>
@@ -29,14 +35,16 @@
       </select>
     </div>
   <% } %>
-  <button type="submit">Sign in</button>
-</form>
-<div class="card muted">
-  <p><strong>Gmail, iCloud, Yahoo and others need an app password</strong> instead of your normal password:
-    <a href="https://myaccount.google.com/apppasswords">Gmail</a> ·
-    <a href="https://support.apple.com/en-us/102654">iCloud</a> ·
-    <a href="https://help.yahoo.com/kb/SLN15241.html">Yahoo</a>.
-    Lost it? Create a new one and sign in with it.</p>
-  <p>Outlook.com and Microsoft 365 are not supported yet.</p>
-</div>
+  <div class="submit wide"><button type="submit">Sign in</button></div>
+  </form>
+  <details>
+    <summary>Password not accepted?</summary>
+    <p class="muted">Gmail, iCloud, Yahoo and others need an app password instead of your normal password:
+      <a href="https://myaccount.google.com/apppasswords">Gmail</a>,
+      <a href="https://support.apple.com/en-us/102654">iCloud</a>,
+      <a href="https://help.yahoo.com/kb/SLN15241.html">Yahoo</a>.
+      Lost it? Create a new one and sign in with it.</p>
+    <p class="muted">Outlook.com and Microsoft 365 are not supported yet.</p>
+  </details>
+</div></div>
 <%- include('partials/foot') %>
