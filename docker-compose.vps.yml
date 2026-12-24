@@ -27,5 +27,5 @@ volumes:
 
 networks:
   proxy:
-    name: n8n_default
+    name: ${PROXY_NETWORK:?set PROXY_NETWORK in .env to the Docker network of your reverse proxy}
     external: true

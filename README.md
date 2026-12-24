@@ -9,6 +9,17 @@ Use your own mailbox from **Claude** or **ChatGPT**. This is a small self-hosted
 
 > **Not supported yet:** Outlook.com and Microsoft 365, which no longer allow password sign-in over IMAP.
 
+## About this version
+
+This is a hardened derivative of [MinKyawNyunt/imap-mcp-connector](https://github.com/MinKyawNyunt/imap-mcp-connector) by Min Kyaw Nyunt (MIT). It includes the security fixes AhmetBilall proposed in [pull request #2](https://github.com/MinKyawNyunt/imap-mcp-connector/pull/2). Added here:
+
+- **Several mailboxes per account**, each with its own password and permission level.
+- **Fixed mail server** (`MAIL_IMAP_SERVER`, `MAIL_SMTP_SERVER`): stored passwords can only go to the servers you set.
+- **Bounded HTML parsing**, so a crafted email cannot block the server for seconds.
+- **Updated dependencies** and a compose file for use behind an existing reverse proxy.
+
+Most changes were written with Claude Code. This is a personal project without a support promise or an independent security audit. It stores mail passwords (encrypted), so review it before you trust it with yours.
+
 ## Quickstart (Docker Compose, ~5 minutes)
 
 1. Point a DNS name (e.g. `mail.example.com`) at your server, with ports 80 and 443 open.
@@ -25,6 +36,21 @@ Use your own mailbox from **Claude** or **ChatGPT**. This is a small self-hosted
 4. Open `https://mail.example.com`, sign in with your email and app password, and follow the connect instructions shown on the settings page.
 
 Caddy obtains HTTPS certificates automatically.
+
+## Behind an existing reverse proxy
+
+If Caddy already runs in Docker on your server, use `docker-compose.vps.yml`. It starts only the app, publishes no port and joins the proxy's network.
+
+1. Fill in `.env` as above and set `PROXY_NETWORK` to the proxy's Docker network (`docker network ls`).
+2. Start it: `docker compose -f docker-compose.vps.yml up -d --build`
+3. Back up your Caddyfile, add this block, then reload Caddy:
+   ```
+   mail.example.com {
+       reverse_proxy mail-mcp:3000
+   }
+   ```
+
+Other containers on that network can reach the app directly, so only share it with containers you trust.
 
 ## Connect to Claude
 
