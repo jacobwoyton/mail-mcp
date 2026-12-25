@@ -1,7 +1,7 @@
 import { promises as dns } from 'node:dns';
 import { isIPv4 } from 'node:net';
 import ipaddr from 'ipaddr.js';
-import type { Config } from './config.js';
+import { fixedServerFor, type Config } from './config.js';
 import { serverSettingsOf, type User } from './db/users.js';
 import { PRESETS } from './discovery/presets.js';
 import type { MailServerSettings, SettingsSource } from './types.js';
@@ -103,8 +103,9 @@ export async function guardMailSettings(
   if (!isAllowed(config, email, settings.imapHost)) {
     throw new GuardError('This mail server is not allowed on this instance. Ask the administrator.');
   }
-  if (config.mailServer && !usesMailServer(config.mailServer, settings)) {
-    throw new GuardError('This instance only uses the mail server set by the administrator.');
+  const fixed = fixedServerFor(config, email);
+  if (fixed && !usesMailServer(fixed, settings)) {
+    throw new GuardError('This address may only use the mail server set by the administrator.');
   }
   if (config.allowPrivateHosts) return {};
   if (settings.imapSecurity === 'none' || settings.smtpSecurity === 'none') {

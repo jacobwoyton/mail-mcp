@@ -8,6 +8,8 @@ export interface Config {
   allowedImapHosts: string[];
   /** When set, every account uses exactly this server (implicit TLS) and auto-discovery is never used. */
   mailServer: MailServerSettings | null;
+  /** Fixed servers for single domains or addresses (lower case); these win over mailServer. */
+  mailServerOverrides: Map<string, MailServerSettings>;
   allowPrivateHosts: boolean;
   defaultSendLimitPerHour: number;
   dataDir: string;
@@ -45,8 +47,31 @@ function fixedMailServer(env: NodeJS.ProcessEnv): MailServerSettings | null {
   if (!env.MAIL_IMAP_SERVER || !env.MAIL_SMTP_SERVER) {
     throw new ConfigError('Set MAIL_IMAP_SERVER and MAIL_SMTP_SERVER together');
   }
-  const imap = hostPort('MAIL_IMAP_SERVER', env.MAIL_IMAP_SERVER);
-  const smtp = hostPort('MAIL_SMTP_SERVER', env.MAIL_SMTP_SERVER);
+  return tlsServer(hostPort('MAIL_IMAP_SERVER', env.MAIL_IMAP_SERVER), hostPort('MAIL_SMTP_SERVER', env.MAIL_SMTP_SERVER));
+}
+
+/** Entries like "example.org imap.example.org:993 smtp.example.org:465", separated by commas. */
+function serverOverrides(value: string | undefined): Map<string, MailServerSettings> {
+  const name = 'MAIL_SERVER_OVERRIDES';
+  const overrides = new Map<string, MailServerSettings>();
+  for (const entry of list(value)) {
+    const [who, imap, smtp, ...rest] = entry.split(/\s+/);
+    if (!smtp || rest.length) throw new ConfigError(`${name}: each entry needs a domain or address, an IMAP server and an SMTP server`);
+    if (!/^([^@\s]+@)?[a-z0-9.-]+\.[a-z0-9-]+$/.test(who)) throw new ConfigError(`${name}: "${who}" is not a domain or email address`);
+    if (overrides.has(who)) throw new ConfigError(`${name}: "${who}" is listed twice`);
+    overrides.set(who, tlsServer(hostPort(name, imap), hostPort(name, smtp)));
+  }
+  return overrides;
+}
+
+/** The server this address must use: its own entry, its domain's entry, then the default; null means auto-discovery. */
+export function fixedServerFor(config: Config, email: string): MailServerSettings | null {
+  const address = email.trim().toLowerCase();
+  const domain = address.slice(address.lastIndexOf('@') + 1);
+  return config.mailServerOverrides.get(address) ?? config.mailServerOverrides.get(domain) ?? config.mailServer;
+}
+
+function tlsServer(imap: { host: string; port: number }, smtp: { host: string; port: number }): MailServerSettings {
   return {
     imapHost: imap.host, imapPort: imap.port, imapSecurity: 'tls',
     smtpHost: smtp.host, smtpPort: smtp.port, smtpSecurity: 'tls', autoSavesSent: false,
@@ -94,6 +119,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     allowedEmailDomains,
     allowedImapHosts,
     mailServer: fixedMailServer(env),
+    mailServerOverrides: serverOverrides(env.MAIL_SERVER_OVERRIDES),
     allowPrivateHosts: env.ALLOW_PRIVATE_HOSTS === 'true',
     defaultSendLimitPerHour: positiveInt('DEFAULT_SEND_LIMIT_PER_HOUR', env.DEFAULT_SEND_LIMIT_PER_HOUR, 20),
     dataDir: env.DATA_DIR || '/data',

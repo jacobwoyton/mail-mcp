@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { createApp } from './app.js';
 import { SqliteOAuthProvider } from './auth/oauth-provider.js';
-import { ConfigError, loadConfig, signInUrl, type Config } from './config.js';
+import { ConfigError, fixedServerFor, loadConfig, signInUrl, type Config } from './config.js';
 import { openDb } from './db/index.js';
 import type { User } from './db/users.js';
 import { purgeExpired } from './db/purge.js';
@@ -38,7 +38,7 @@ const app = createApp({
   pool,
   provider: new SqliteOAuthProvider(db),
   smtpFactory: defaultSmtpFactory,
-  discover: async (email) => (config.mailServer ? { ...config.mailServer } : discoverSettings(email)),
+  discover: async (email) => fixedServerFor(config, email) ?? discoverSettings(email),
   verifyImap: (target, password) => verifyImapLogin(target, password),
   guard: (email, settings) => guardMailSettings(config, email, settings),
   mailGuard,

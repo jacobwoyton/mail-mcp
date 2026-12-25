@@ -81,6 +81,7 @@ Lost it? Create a new one and sign in again. The stored password is replaced.
 | `ALLOWED_EMAIL_DOMAINS` | at least one of these | Comma-separated email domains allowed to sign in. An entry with `@` (e.g. `me@example.edu`) allows exactly that address. |
 | `ALLOWED_IMAP_HOSTS` | at least one of these | Comma-separated IMAP hosts allowed; `*` allows any public server that auto-discovery finds. Hand-entered servers must be listed by name. |
 | `MAIL_IMAP_SERVER`, `MAIL_SMTP_SERVER` | no | `host:port` (implicit TLS), set both or none. Pins every account to this server and turns off auto-discovery. |
+| `MAIL_SERVER_OVERRIDES` | no | Fixed servers for single domains or addresses, comma-separated: `me@example.org imap.example.org:993 smtp.example.org:465`. Wins over the two above. Also list the address and the IMAP host in the allowlists. |
 | `ALLOW_PRIVATE_HOSTS` | no (`false`) | Allow mail servers on private networks and unencrypted connections. |
 | `DEFAULT_SEND_LIMIT_PER_HOUR` | no (`20`) | Emails each user's AI may send per hour. |
 | `DATA_DIR` | no (`/data`) | Where the SQLite database lives. |
